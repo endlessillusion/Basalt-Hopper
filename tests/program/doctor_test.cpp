@@ -32,15 +32,19 @@ int main() {
     }
     check(!check_driver(13000, "", 13).problem, "CUDA 13.0 exactly: passes");
 
-    const DoctorCard b5090{0, "RTX 5090", 12, 0}, b4090{1, "RTX 4090", 8, 9}, spark{0, "GB10", 12, 1};
+    const DoctorCard b5090{0, "RTX 5090", 12, 0}, b4090{1, "RTX 4090", 8, 9}, spark{0, "GB10", 12, 1}, h200{0, "H200", 9, 0};
     check(!check_gpus({b4090}, true, 89).problem, "an 8.9 build accepts the RTX 4090");
+    check(!check_gpus({h200}, true, 90).problem, "a 9.0 build accepts the H200");
     {
         const Finding absent = check_gpus({}, true, 89);
         const Finding wrong = check_gpus({b5090}, true, 89);
+        const Finding hwrong = check_gpus({b5090}, true, 90);
         check(absent.problem && has(absent.text, "no GPU is visible") && has(absent.text, "Ada Lovelace"),
               "an 8.9 build names the GPU it needs when none is visible");
         check(wrong.problem && has(wrong.text, "compute capability 8.9") && has(wrong.text, "found GPU 0") &&
                   has(wrong.text, "Ada Lovelace"), "an 8.9 build reports an incompatible card and its requirement");
+        check(hwrong.problem && has(hwrong.text, "compute capability 9.0") && has(hwrong.text, "found GPU 0") &&
+                  has(hwrong.text, "Hopper"), "a 9.0 build reports an incompatible card and its requirement");
     }
     {
         const Finding f = check_gpus({b5090, b4090}, true, 120);
