@@ -29,6 +29,25 @@ carries across them) gives, per fixture and in the JSON:
 width) and the pinned host-to-device copy speed, before the engine starts: that is the PCIe H2D utilization figure's
 denominator.
 
+## Compressed KV for the expert tier
+
+Set `"kv"` in `basalt_config.json` to one of the model's compressed values - `int8` or `nvfp4` for the Flash-Next
+and Qwen4 shapes (`/v1/models` lists each model's accepted values; the serve path passes the key through as `--kv`).
+A position then costs about half of `fp16`'s VRAM as `int8`, and `nvfp4` about half of `int8`'s.  The KV pool is
+elastic, so what the compressed storage frees goes to the expert cache's slots: every gigabyte saved from the KV
+cache is room for more resident MoE experts, and resident-expert hit-rate dominates single-GPU offload speed.
+
+Check the trade before keeping it:
+
+```sh
+bin/basalt --model PACK --serve --kv int8 --max-context CTX --gpu-plan
+```
+
+answers for every `--kv` value with the largest context that starts and the experts each card holds - compressed
+KV buys expert residency with context headroom and a measured accuracy cost (the model guides' memory sections).
+Then record the effect as above: `hit_pct` per row against the `fp16` baseline, and the cold fetches' share of the
+PCIe link in the nsys trace.
+
 ## Overlap and stalls
 
 The engine's NVTX ranges are on by default (`BASALT_NVTX`; the toolkit's nvtx3 headers):
