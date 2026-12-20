@@ -36,6 +36,9 @@ bool supported();
 uint64_t granularity();
 /// The minimum host allocation granularity on the current device, or 0 without host VMM.
 uint64_t host_granularity();
+/// The current device's host NUMA node (`CU_DEVICE_ATTRIBUTE_HOST_NUMA_ID`): the socket the card is closest to,
+/// which a host arena binds to so its pages land there; -1 when the driver does not answer.
+int host_numa_id();
 /// Whether GPU `dev` can be given access to host VMM memory.
 bool host_mappable(int dev);
 /// CUDA-pinned system memory accessible to the CPU, the current GPU, and (when `all_devices` is true) every other GPU

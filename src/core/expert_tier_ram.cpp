@@ -356,6 +356,9 @@ bool ExpertTier::land_ram(std::string& err) {
         if (unpinned > 0)
             basalt::log::warn(s_.area.c_str(), "RAM expert tier: %d of %d layers not pinned, locked: %s", unpinned, n_layers_,
                               ram_pins_[(size_t) n_layers_ - 1].lock_note.c_str());
+        if (!ram_allocations_.empty() && ram_allocations_[0].numa_node() >= 0)
+            basalt::log::info(s_.area.c_str(), "RAM expert tier: %d spans bound to NUMA node %d",
+                              (int) ram_allocations_.size(), ram_allocations_[0].numa_node());
         // Pinned past what the driver backs, the runtime stops answering on every card, and returning the pages does not
         // bring it back: the start ends here rather than at the first request.
         std::vector<int> cards{-1};   // the main card is the current one
