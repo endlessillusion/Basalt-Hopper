@@ -135,6 +135,7 @@ __global__ void __launch_bounds__(256) union_kernel(const int32_t* __restrict__ 
 #include "qsa_prompt_union_tile.cuh"
 #include "qsa_prompt_union_split_d.cuh"
 #include "qsa_prompt_union_nvfp4.cuh"
+#include "qsa_prompt_union_hopper.cuh"
 
 namespace basalt::kernels {
 namespace {
@@ -226,13 +227,39 @@ bool launch_split_d(const void* q, const QsaAttnPools& pools, const int32_t* ids
 }
 
 template <bool Q8, bool GATE, bool BF>
+bool union_attn_hopper_ready() {
+    static std::atomic<bool> attr[64];   // the shared-memory opt-in is per device
+    int dev = 0;
+    cudaGetDevice(&dev);
+    if (dev < 0 || dev >= 64) return false;
+    if (!attr[dev].load(std::memory_order_acquire)) {
+        if (cudaFuncSetAttribute(union_attn_kernel_hopper<Q8, GATE, BF>, cudaFuncAttributeMaxDynamicSharedMemorySize,
+                                 (int) sizeof(UnionHopperSmem<Q8>)) != cudaSuccess) {
+            cudaGetLastError();
+            return false;
+        }
+        attr[dev].store(true, std::memory_order_release);
+    }
+    return true;
+}
+
+template <bool Q8, bool GATE, bool BF>
 bool launch_attn(const void* q, const QsaAttnPools& pools, const UnionTile* tiles, int groups, int64_t n_q,
                  const QsaShapes& s, float* attn, const void* qf, uint16_t* o16, RowQ rq, cudaStream_t st) {
+#if defined(BASALT_CUDA_CC) && BASALT_CUDA_CC == 90
+    // Hopper: the warp-specialized kernel (qsa_prompt_union_hopper.cuh), one producer warp and a consumer warpgroup
+    if (!union_attn_hopper_ready<Q8, GATE, BF>()) return false;
+    const int bytes = (int) sizeof(UnionHopperSmem<Q8>);
+    union_attn_kernel_hopper<Q8, GATE, BF><<<dim3((unsigned) groups, (unsigned) s.n_head_kv), 160, bytes, st>>>(
+        q, pools, tiles, (int) n_q, (int) s.n_head_kv, (int) s.page_size, attn, qf, o16, rq);
+    return true;
+#else
     if (!union_attn_ready<Q8, GATE, BF>()) return false;
     const int bytes = (int) sizeof(UnionSmem<Q8>);
     union_attn_kernel<Q8, GATE, BF><<<dim3((unsigned) groups, (unsigned) s.n_head_kv), 256, bytes, st>>>(
         q, pools, tiles, (int) n_q, (int) s.n_head_kv, (int) s.page_size, attn, qf, o16, rq);
     return true;
+#endif
 }
 
 template <bool GATE, bool BF>
@@ -319,7 +346,11 @@ void qsa_prompt_union_warm() {
     (void) cudaFuncGetAttributes(&a, union_kernel);
     (void) cudaGetLastError();
     // the int8 and NVFP4 KV gated kernels: their first call otherwise loads them inside the first prompt
+#if defined(BASALT_CUDA_CC) && BASALT_CUDA_CC == 90
+    (void) union_attn_hopper_ready<true, true, true>();
+#else
     (void) union_attn_ready<true, true, true>();
+#endif
     (void) split_d_ready<true, true, true>();
     (void) split_d_nvfp4_ready<true, true>();
 }

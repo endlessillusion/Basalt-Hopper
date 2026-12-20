@@ -9,7 +9,12 @@
 //   1. against FP64, the error is at most 1.5e-3 of the output scale, on sampled queries of both kernels;
 //   2. a call over a tile-aligned part of the queries gives those queries' bits of the whole call: FP32 rows, and the
 //      BF16 gated entry's rows with their int8 image;
-//   3. coverage: the tiles take the kernels the case expects (both by union size, or split-D only).
+//   3. coverage: the tiles take the kernels the case expects (both by union size, or split-D only);
+//   4. the same call twice gives the same bits - the Hopper kernel's producer/consumer handoffs fix the order of
+//      every row's arithmetic, so a race would show here.
+// On an sm_90 build the union kernel is the Hopper warp-specialized one (qsa_prompt_union_hopper.cuh: a producer
+// warp stages the gathered keys, a consumer warpgroup runs q.k, p.v as wgmma m64 operands); the checks hold for it
+// and for the per-warp tile kernel alike, and the FP64 reference is the same for both.
 // Each case also times the gated entry over its call (median of 5, after an L2 flush).
 // --dump PATH [--layers L,...]: the records of a BASALT_QSA_DUMP file (qsa layer, p0, T, cap, then T x cap ids) with
 // random K/V and queries. --bench times them on the BF16 gated entry with its int8 image, as the prompt path calls it,
@@ -368,6 +373,13 @@ bool check(const char* name, int64_t ctx, int64_t nq, bool aligned, Expect expec
     d.load(c);
     const std::vector<float> rows = d.rows(p, 0, nq);
     const std::vector<uint8_t> g = d.gated_bytes(p, 0, nq);
+    // 0. determinism: the same call twice gives the same bits
+    const std::vector<float> rows2 = d.rows(p, 0, nq);
+    const std::vector<uint8_t> g2 = d.gated_bytes(p, 0, nq);
+    const bool det = rows2.size() == rows.size() &&
+                     std::memcmp(rows2.data(), rows.data(), rows.size() * 4) == 0 &&
+                     g2.size() == g.size() && std::memcmp(g2.data(), g.data(), g.size()) == 0;
+    if (!det) std::printf("  %s: the same call twice differs\n", name);
     std::vector<int32_t> stamp((size_t) (ctx / 4 + 2), 0);
     int32_t gen = 0;
     const std::vector<int64_t> U = tile_unions(c, stamp, gen);
@@ -420,11 +432,11 @@ bool check(const char* name, int64_t ctx, int64_t nq, bool aligned, Expect expec
     const bool covered = expect == Expect::Any || (expect == Expect::Both && both) ||
                          (expect == Expect::SplitOnly && on_union.empty());
     const double us = d.time_gated(p, nq, 5);
-    const bool ok = err[0] <= 1.5e-3 * scale && err[1] <= 1.5e-3 * scale && same_parts && covered && bad == 0;
+    const bool ok = err[0] <= 1.5e-3 * scale && err[1] <= 1.5e-3 * scale && same_parts && covered && bad == 0 && det;
     std::printf("%s %s: %lld queries at %lld, cap %lld; vs FP64 union tiles %.3g, split-D tiles %.3g (output scale %.3g); "
-                "parts %s; %zu of %zu tiles split-D%s; gated %.1f us\n",
+                "parts %s; det %s; %zu of %zu tiles split-D%s; gated %.1f us\n",
                 ok ? "PASS" : "FAIL", name, (long long) nq, (long long) (ctx - nq), (long long) cap, err[0], err[1], scale,
-                aligned ? (same_parts ? "bitwise" : "DIFFER") : "-", on_split.size(), U.size(),
+                aligned ? (same_parts ? "bitwise" : "DIFFER") : "-", det ? "bitwise" : "DIFFER", on_split.size(), U.size(),
                 bad ? " NON-FINITE OUTPUT" : "", us);
     return ok;
 }
