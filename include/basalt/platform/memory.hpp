@@ -141,6 +141,13 @@ void* alloc_region(uint64_t bytes, RegionBacking& got, std::string& note, const 
 /// Releases what `alloc_region` returned through `mapping_base` and `mapping_bytes`. A null is fine.
 void free_region(void* mapping_base, uint64_t mapping_bytes);
 
+/// Binds [base, base + bytes) to NUMA node `node` and moves the pages that already exist there: the range's policy is
+/// what the next fault into it uses, whoever makes it, which is what puts an expert arena's pages on the card's
+/// socket. Best effort - false with `note` when the OS has no per-range memory policy (Windows) or refuses the node,
+/// and the pages stay where they were. Call it on a range before its pages are faulted in and before the driver
+/// registers it: a registered range's pages do not move.
+bool bind_region_numa(void* base, uint64_t bytes, int node, std::string& note);
+
 /// The most host memory the GPU may map page-locked before its shared-memory segment is full, when the OS limits it
 /// beneath the driver's own refusal (`why` names where the figure comes from); false when it does not, and the driver's
 /// refusal is the limit.
