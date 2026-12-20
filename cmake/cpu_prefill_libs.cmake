@@ -215,8 +215,8 @@ if(BUILD_TESTING)
   set_tests_properties(bf16_chunk_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()
 # NInfer's row-scaled E4M3 W8A8 GEMM (the block-scaled FP8 mma needs the a-variant of the architecture); its device
-# templates are include/basalt/kernels/fp8_tma/*.cuh
-add_library(fp8_tma STATIC src/kernels/cuda/fp8_gemm.cu)
+# templates are include/basalt/kernels/fp8_tma/*.cuh.  wgmma_gemm.cu is the Hopper (sm_90) path of the same product.
+add_library(fp8_tma STATIC src/kernels/cuda/fp8_gemm.cu src/kernels/cuda/wgmma_gemm.cu)
 set_target_properties(fp8_tma PROPERTIES CUDA_ARCHITECTURES ${BASALT_CUDA_ARCH_A})
 target_include_directories(fp8_tma PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(fp8_tma PUBLIC ${_gpu_runtime_target})
@@ -228,6 +228,12 @@ if(BUILD_TESTING)
   target_link_libraries(fp8_a8_gemm_test PRIVATE fp8_tma ${_gpu_runtime_target})
   basalt_gpu_test(NAME fp8_a8_gemm_test COMMAND fp8_a8_gemm_test)
   set_tests_properties(fp8_a8_gemm_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+  # the Hopper wgmma path of the same product at the shapes the prefill path's test does not reach
+  add_executable(wgmma_gemm_test tests/kernels/wgmma_gemm_test.cu)
+  set_target_properties(wgmma_gemm_test PROPERTIES CUDA_ARCHITECTURES ${BASALT_CUDA_ARCH_A})
+  target_link_libraries(wgmma_gemm_test PRIVATE fp8_tma ${_gpu_runtime_target})
+  basalt_gpu_test(NAME wgmma_gemm_test COMMAND wgmma_gemm_test)
+  set_tests_properties(wgmma_gemm_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()
 # a decode window's products against FP8 and NVFP4 matrices (the NVFP4 codes convert with the build's a-variant instructions)
 add_library(window_gemm STATIC src/kernels/cuda/window_gemm.cu src/kernels/cuda/window_gemm_f8.cu
