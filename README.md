@@ -1,10 +1,10 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/basalt-ada-lockup-dark.png"><img src="assets/basalt-ada-lockup-light.png" alt="Basalt-Ada" width="460"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/basalt-lockup-dark.png"><img src="assets/basalt-lockup-light.png" alt="Basalt-Hopper" width="460"></picture></p>
 
-**Basalt-Ada** is the NVIDIA Ada Lovelace (`sm_89`) fork of [Basalt](https://github.com/jesdga95/basalt), rebased on upstream v0.9.0 development sources. It is a local inference engine for large language models: **Qwen3.8-Flash-Next**, **DeepSeek-V4.1-Flash**, **Qwen3.8-27B**, **Qwen4-35B-A3B**, **Qwen3.6-35B-A3B**, **Hy4-flash**, **Inkling 2 Mini**, **ERNIE-5.5-Flash**, **Gemma 4**, **GLM-5.3-Flash** and **Mistral 5 Nano**. It runs on an NVIDIA Ada Lovelace GPU (`sm_89`, RTX 40-series) on Linux and Windows x64, with what does not fit in VRAM (the experts of a mixture-of-experts model) in system RAM, and optionally on more GPUs (including `-DPEER_AMPERE=ON` for `sm_86` peer expert tiers). The server speaks the OpenAI and Anthropic APIs.
+**Basalt-Hopper** is the NVIDIA Hopper (`sm_90a`) fork of [Basalt](https://github.com/jesdga95/basalt), rebased on upstream v0.9.0 development sources. It is a local inference engine for large language models: **Qwen3.8-Flash-Next**, **DeepSeek-V4.1-Flash**, **Qwen3.8-27B**, **Qwen4-35B-A3B**, **Qwen3.6-35B-A3B**, **Hy4-flash**, **Inkling 2 Mini**, **ERNIE-5.5-Flash**, **Gemma 4**, **GLM-5.3-Flash** and **Mistral 5 Nano**. It runs on an NVIDIA Hopper GPU (`sm_90a`: H100, H200 or H800) on Linux and Windows x64, with what does not fit in VRAM (the experts of a mixture-of-experts model) in system RAM, and optionally on more GPUs (including `-DPEER_AMPERE=ON` for `sm_86` peer expert tiers). The server speaks the OpenAI and Anthropic APIs.
 
-<p align="center"><img src="docs/img/frontend.gif" alt="The Basalt-Ada web UI while a reply streams" width="720"></p>
+<p align="center"><img src="docs/img/frontend.gif" alt="The Basalt-Hopper web UI while a reply streams" width="720"></p>
 
-Fork issues and pull requests: [KurrynDev13/Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada). Upstream project: [basaltllm.com](https://basaltllm.com) and [Discord](https://discord.gg/HMakYWw9G6).
+Fork issues and pull requests: [endlessillusion/Basalt-Hopper](https://github.com/endlessillusion/Basalt-Hopper). Upstream project: [basaltllm.com](https://basaltllm.com) and [Discord](https://discord.gg/HMakYWw9G6).
 
 <p align="center">
   <a href="https://github.com/sponsors/KurrynDev13"><img src="assets/donate/github.svg" height="44" alt="Sponsor on GitHub"></a>
@@ -12,17 +12,15 @@ Fork issues and pull requests: [KurrynDev13/Basalt-Ada](https://github.com/Kurry
   <a href="https://paypal.me/RhymnoOrioque"><img src="assets/donate/paypal.svg" height="44" alt="Donate on PayPal"></a>
 </p>
 
-## What Basalt-Ada Adds Over Upstream
+## What Basalt-Hopper Adds Over Upstream
 
-- **Native `sm_89` CUDA kernels:** `hc_fused` `cp.async` fast paths, NVFP4/MXFP8/MMQ prefill, wide `Q8_0`/`Q6_K`/`Q5_K`/`Q4_K` decode, `Q6_K` AVX2 CPU offload, and `Q4_1`/`Q4_0` PLE table decode.
-- **Hybrid `k8v4` paged KV streaming:** `--kv k8v4 --kv-resident` to fit long context on 8 GB to 16 GB cards.
-- **MTP expert LRU cache:** RAM-backed MTP experts with a hot VRAM LRU cache on `<= 16 GiB` GPUs.
-- **Memory trim (`POST /v1/trim` & `TRIM`):** Working-set and conversation trim command plus trim-before-stop grace window at RAM critical on Windows.
-- **Legacy pack backfill (`--legacy-pack`) & converter guards:** `tools/convert/convert.py --legacy-pack`, `--compat-bf16` Q8_0 projections, `--ignore-meta`, and `dflash2/data` compatibility.
+- **Native `sm_90a` Hopper paths:** the W8A8 FP8 prefill product on the `wgmma` warpgroup tensor cores; the prompt's block-union attention warp-specialized FlashAttention-3 style - a producer warp stages the gathered K/V rows a stage ahead, a consumer warpgroup runs `q.k` and `p.v` as `m64` `wgmma` operands over 64-key stages handed on mbarriers - for 32K-128K-context prompts; and the expert tiers' pinned host staging and RAM arenas bound to the card's NUMA node, so the async expert streaming's copies cross the socket least.
+- **Hopper baseline telemetry:** [docs/hopper-baseline.md](docs/hopper-baseline.md) - the bench fixtures, the nsys and ncu invocations, the compressed-KV-for-the-expert-tier note, and the figures a `90a` build is measured against.
+- **Ada Lovelace and Blackwell paths kept:** the engine still builds for `sm_89` and `sm_120`/`sm_121`, with the fork's `sm_89` fast paths (`hc_fused` `cp.async`, NVFP4/MXFP8/MMQ prefill, wide `Q8_0`/`Q6_K`/`Q5_K`/`Q4_K` decode, `Q6_K` AVX2 CPU offload, `Q4_1`/`Q4_0` PLE decode), hybrid `k8v4` paged KV streaming (`--kv k8v4 --kv-resident` to fit long context on 8 GB to 16 GB cards), the MTP expert LRU cache, memory trim (`POST /v1/trim` & `TRIM`), and the legacy pack backfill (`--legacy-pack`) & converter guards.
 
 ## Requirements
 
-- Linux x86-64 with AVX2, or Windows 10 1903+ x64, with an NVIDIA Ada Lovelace GPU (`sm_89`, RTX 40-series) ([platforms](docs/platforms.md)).
+- Linux x86-64 with AVX2, or Windows 10 1903+ x64, with an NVIDIA Hopper GPU (`sm_90a`: H100, H200 or H800) ([platforms](docs/platforms.md)). The build also accepts the Ada Lovelace (`sm_89`) and Blackwell (`sm_120`, `sm_121`) architectures.
 - An NVIDIA driver of the R580 branch or newer, and the CUDA 13 toolkit (or its cuBLAS package): Basalt loads cuBLAS at run time.
 - To build: CMake 3.30+ with Ninja and GCC 13+ on Linux, or Visual Studio 2022+ with its C++ workload on Windows.
 - Enough system RAM for the experts that do not fit in VRAM.
@@ -31,26 +29,26 @@ Fork issues and pull requests: [KurrynDev13/Basalt-Ada](https://github.com/Kurry
 ## Quick start
 
 Either unpack a prebuilt archive (Linux and Windows x64) from a
-[release](https://github.com/KurrynDev13/Basalt-Ada/releases) and make the server's Python environment in its folder with
+[release](https://github.com/endlessillusion/Basalt-Hopper/releases) and make the server's Python environment in its folder with
 [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```sh
-cd basalt-ada-vX.Y.Z-linux-x64
+cd basalt-hopper-vX.Y.Z-linux-x64
 uv sync                                 # .venv with the packages uv.lock pins, and a Python 3.12+ if the machine has none
 ```
 
 Or build from source, which also makes `.venv` (and fetches uv when it is not installed):
 
 ```sh
-git clone https://github.com/KurrynDev13/Basalt-Ada && cd Basalt-Ada
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=89 -DBASALT_MODELS=all
+git clone https://github.com/endlessillusion/Basalt-Hopper && cd Basalt-Hopper
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=90a -DBASALT_MODELS=all
 cmake --build build                     # bin/basalt, bin/basalt-bench, bin/basalt-vision
 ```
 
 Optional, to build only some models (or add `-DPEER_AMPERE=ON` for `sm_86` peer expert tiers):
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=89 -DBASALT_MODELS=qwen4exp
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=90a -DBASALT_MODELS=qwen4exp
 cmake --build build
 ```
 
@@ -68,7 +66,7 @@ On Windows, run `.\bin\basalt.exe doctor` from PowerShell.
 If you serve from a config file, run `bin/basalt doctor --config basalt_config.json` with the same file.
 This checks the configured host, port and model paths. A bare `doctor` checks the default port 8080.
 
-This example uses one Ada Lovelace card. From the Basalt-Ada folder, download the [Qwen4 NVFP4 pack](docs/models/qwen4-35b-a3b.md):
+This example uses one Hopper card. From the Basalt-Hopper folder, download the [Qwen4 NVFP4 pack](docs/models/qwen4-35b-a3b.md):
 
 ```sh
 uv tool run --from huggingface-hub hf download jesdga/Qwen4-35B-A3B-Basalt Qwen4-35B-A3B-NVFP4.basalt --local-dir models
@@ -125,7 +123,7 @@ The server's own API reference is at `/openapi.json`, rendered as Swagger UI at 
 | [ERNIE-5.5-Flash](docs/models/ernie55.md) | 1M | DSpark | no | [Hugging Face](https://huggingface.co/florian862-art/ERNIE-5.5-Flash-Preview-Basalt) | [precision](docs/precision/ernie55.md) |
 | [Gemma 4](docs/models/gemma4.md) | 262K | assistant drafter | 26B A4B and 31B | [Hugging Face](https://huggingface.co/jesdga/Gemma-4-Basalt) | [precision](docs/precision/gemma4.md) |
 | [Mistral 5 Nano](docs/models/mistral5.md) | 1M | MTP | yes | [Hugging Face](https://huggingface.co/jesdga/Mistral-5-Nano-Basalt) | [precision](docs/precision/mistral5.md) |
-| [GLM-5.3-Flash](docs/models/glm-5-3-flash.md) | the pack's own | next-n, off by default | no | [convert from Unsloth's GGUFs](docs/models/glm-5-3-flash.md#pack) | [precision](docs/models/glm-5-3-flash.md#against-the-bf16-reference) |
+| [GLM-5.3-Flash](docs/models/glm-5-3-flash.md) | the pack's own | next-n, off by default | no | [convert from Unsloth's GGUFs](docs/models/glm-5-3-flash.md#pack) | [precision](docs/precision/glm-5-3-flash.md#against-the-bf16-reference) |
 
 Every model reads documents (PDF, text), and its drafter is on by default unless the table says otherwise.
 
@@ -151,14 +149,14 @@ How a request names a video, and the limits: [video](docs/running.md#video).
   [ERNIE-5.5-Flash](docs/models/ernie55.md), [Gemma 4](docs/models/gemma4.md), [Mistral 5 Nano](docs/models/mistral5.md),
   [the `.basalt` file](docs/model-file.md), [file format changes](docs/basalt-file-changelog.md).
 - **Quality:** [precision](docs/precision/index.md), [method](docs/precision/quality-suite.md).
-- **Build and develop:** [building](docs/building.md), [adding a model](docs/architecture/adding-a-model.md), [community runs](docs/community.md),
+- **Build and develop:** [building](docs/building.md), [the Hopper baseline](docs/hopper-baseline.md), [adding a model](docs/architecture/adding-a-model.md), [community runs](docs/community.md),
   [changelog](docs/changelog/index.md), [contributing](CONTRIBUTING.md).
 - **Coding agents:** In a Basalt checkout, ask your agent to read [AGENTS.md](AGENTS.md) and follow [CONTRIBUTING.md](CONTRIBUTING.md) before changing or benchmarking Basalt.
 
 ## Credits
 
 - **Upstream:** [Basalt](https://github.com/jesdga95/basalt) by Jesús Gulfo (`jesdga95`) and [contributors](https://github.com/jesdga95/basalt/graphs/contributors).
-- **Basalt-Ada contributors:** [KurrynDev13](https://github.com/KurrynDev13), [BenjaminBilbro](https://github.com/BenjaminBilbro), [briancappello](https://github.com/briancappello), [dunkman](https://github.com/dunkman), [akodoreign](https://github.com/akodoreign), [damien1141](https://github.com/damien1141), [chenwenqing550-source](https://github.com/chenwenqing550-source), [yusrmuttaqien](https://github.com/yusrmuttaqien), [raph559](https://github.com/raph559), and [BrilZliaN](https://github.com/BrilZliaN).
+- **Basalt-Hopper contributors:** [KurrynDev13](https://github.com/KurrynDev13), [BenjaminBilbro](https://github.com/BenjaminBilbro), [briancappello](https://github.com/briancappello), [dunkman](https://github.com/dunkman), [akodoreign](https://github.com/akodoreign), [damien1141](https://github.com/damien1141), [chenwenqing550-source](https://github.com/chenwenqing550-source), [yusrmuttaqien](https://github.com/yusrmuttaqien), [raph559](https://github.com/raph559), and [BrilZliaN](https://github.com/BrilZliaN).
 - **Code:** [Strata](https://github.com/Niko1221/Strata) (MIT), where Basalt started; [Infernix](https://github.com/Wallawalla47/Infernix)
   (Ian Ranson and contributors, Apache-2.0), whose kernels are adapted; [ggml and llama.cpp](https://github.com/ggml-org/llama.cpp)
   (MIT); and [NInfer](https://github.com/Neroued/ninfer) (Neroued and contributors, Apache-2.0), whose FP8, int8 and expert
