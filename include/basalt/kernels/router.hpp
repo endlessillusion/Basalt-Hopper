@@ -24,6 +24,10 @@ struct RouterArgs {
     /// --route-prior (opt-in, changes the output): above 0, an expert `held` holds is chosen on s + bias + `prior`; the
     /// weights stay the unbiased s of the chosen, normalised as above.  0 = the plain router, bit for bit.
     float prior = 0.0f;
+    /// Where the bias enters (a release's router_bias_space): 0 (score, the default): the rank is taken on s + bias;
+    /// 1 (logit): the bias is added to the logits before the gate function, and the rank on the gated result.  The
+    /// weights stay the unbiased s of the chosen in both.
+    int bias_space = 0;
     ResidentTabs held;
 };
 

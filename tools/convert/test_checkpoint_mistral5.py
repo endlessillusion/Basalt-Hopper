@@ -89,8 +89,18 @@ def bf16(x: np.ndarray) -> np.ndarray:
     return (np.ascontiguousarray(x, dtype=np.float32).view(np.uint32) >> 16).astype("<u2")
 
 
-def make_release(root: pathlib.Path, rng: np.random.Generator) -> None:
+def params_flash() -> dict:
+    """The Flash release's shape of params.json: a logit-space router bias, a bounded GDP decay and a BF16 trunk
+    (converted.PackMxfp4RoutedExperts without a quantization block, so the release ships no qscale_weight)."""
     prm = params()
+    prm["moe"]["router_bias_space"] = "logit"
+    prm["gdp"]["decay"]["lower_bound"] = -20.0
+    prm["converted"] = {"PackMxfp4RoutedExperts": True}
+    return prm
+
+
+def make_release(root: pathlib.Path, rng: np.random.Generator, prm: dict | None = None) -> None:
+    prm = params() if prm is None else prm
     g = M.Geometry(prm)
     rec = Recorder(prm)
     M.Plan(rec, g, True)
@@ -234,6 +244,47 @@ class TestMistral5Pack(unittest.TestCase):
         make_release(other, np.random.default_rng(6))
         r = verify(self.out, other)
         self.assertNotEqual(r.returncode, 0)
+
+
+@needs_regex
+class TestMistral5FlashPack(unittest.TestCase):
+    """The Flash release's deltas: a logit-space router bias and a bounded GDP decay in the pack's meta, and a BF16
+    trunk whose projections take the computed MXFP8 scales (the release ships no qscale_weight)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.td = tempfile.TemporaryDirectory()
+        base = pathlib.Path(cls.td.name)
+        cls.root, cls.out = base / "ckpt", base / "flash.basalt"
+        make_release(cls.root, np.random.default_rng(6), params_flash())
+        cls.proc = convert(cls.root, cls.out)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.td.cleanup()
+
+    def test_converts(self):
+        self.assertEqual(self.proc.returncode, 0, f"stdout:\n{self.proc.stdout}\nstderr:\n{self.proc.stderr}")
+
+    def test_meta_carries_the_release_deltas(self):
+        kv = json.loads(ModelFile(str(self.out)).read("meta"))["gguf_kv"]
+        self.assertEqual(kv["mistral5.router_bias_space"], 1)
+        self.assertEqual(kv["mistral5.gdp.decay_lower_bound"], -20.0)
+
+    def test_the_bf16_trunk_takes_computed_scales(self):
+        mf = ModelFile(str(self.out))
+        meta = json.loads(mf.read("meta"))
+        self.assertEqual((meta["tensors"]["blk.1.attn_qkv"]["type"], meta["tensors"]["blk.1.attn_qkv"]["how"]),
+                         ("MXFP8", "mxfp8_own"))
+        ck = M.Checkpoint(self.root)
+        self.assertNotIn("layers.1.attention.wo.qscale_weight", ck.t)
+        off = meta["tensors"]["blk.1.attn_out"]["offset"]
+        want = M.mxfp8_scaled(ck.values("layers.1.attention.wo.weight"), None)
+        self.assertEqual(mf.read("gguf")[off:off + len(want)], want)
+
+    def test_verify_accepts_the_pack(self):
+        r = verify(self.out, self.root)
+        self.assertEqual(r.returncode, 0, f"stdout:\n{r.stdout}\nstderr:\n{r.stderr}")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@
 // null.
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -142,6 +143,8 @@ void moe_merge(const int32_t* ids, int rows, int k, const unsigned long long* ta
 struct GdpShape {
     int heads = 24, n = 3;    ///< heads, Householder steps a token
     int conv = 4;             ///< the causal convolution's taps
+    float decay_lb = -INFINITY;   ///< the decay's exponent lower bound (the release's safe gate): exp() clamps it from
+                                  /// below; -inf leaves the decay unbounded
     int q_cols() const { return heads * kGdpK; }
     int k_cols() const { return heads * n * kGdpK; }
     int v_cols() const { return heads * n * kGdpV; }
