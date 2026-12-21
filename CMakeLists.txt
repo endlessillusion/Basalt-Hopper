@@ -30,9 +30,9 @@ option(BUILD_TESTING "Build the tests and parity programs" OFF)
 option(BASALT_BUILD_BENCH "Build microbenchmark executables when BUILD_TESTING is ON" OFF)
 # Covers the project's own C++ and CUDA sources only; off by default so a newer compiler's new warning cannot break a user build.
 option(WERROR "Treat compiler warnings as errors" OFF)
-# Optional peer architectures: building the peer-tier kernels for sm_89 (Ada) in addition to sm_120
-# allows a non-Blackwell card to serve as the expert tier, but adds build time.
-option(PEER_ADA "Compile peer kernels for sm_89 (Ada) in addition to sm_120" OFF)
+# Optional peer architectures: building the peer-tier kernels for sm_89 (Ada) or sm_86 / sm_80 (Ampere) in addition
+# to the build's architecture allows a non-Blackwell card to serve as the expert tier, but adds build time.
+option(PEER_ADA "Compile peer kernels for sm_89 (Ada) in addition to the build's architecture" OFF)
 option(PEER_AMPERE "Compile peer kernels for sm_86 and sm_80 (Ampere) in addition to sm_120" OFF)
 option(BASALT_NVTX "NVTX ranges and marks in domain basalt (header-only, no cost without a tool attached)" ON)
 # The define and the include stay global on purpose: trace.hpp's inline Scope/mark must compile the same in every
@@ -77,10 +77,10 @@ endif()
 # the CUDA language gives the .cu compile rules but not the imported targets, so the runtime is brought in explicitly
 # for the host-side programs that call it themselves
 find_package(CUDAToolkit REQUIRED)
-# Main kernels (NVFP4 tensor cores, TMA, Blackwell instructions) compile for sm_120 only.
-# When PEER_ADA or PEER_AMPERE is enabled, peer kernels (Q8_1/Q2_0 expert rows, standard CUDA) additionally
-# compile for sm_89 (Ada) or sm_86 / sm_80 (Ampere) so a non-Blackwell card can serve as the expert tier.
-# cmake/target_arch.cmake has checked CMAKE_CUDA_ARCHITECTURES: one capability, 12.0 or 12.1 (BASALT_CUDA_CC).
+# Main kernels (the tensor-core and TMA instructions of this build's architecture: NVFP4 block scales, wgmma, TMA)
+# compile for it only. When PEER_ADA or PEER_AMPERE is enabled, peer kernels (Q8_1/Q2_0 expert rows, standard CUDA)
+# additionally compile for sm_89 (Ada) or sm_86 / sm_80 (Ampere) so an older card can serve as the expert tier.
+# cmake/target_arch.cmake has checked CMAKE_CUDA_ARCHITECTURES: one capability - 8.9, 9.0, 12.0 or 12.1 (BASALT_CUDA_CC).
 message(STATUS "basalt: CUDA arch ${CMAKE_CUDA_ARCHITECTURES}")
 # The CUDA runtime is linked statically everywhere (CUDA code takes it so by default, CMAKE_CUDA_RUNTIME_LIBRARY), so a
 # program never needs a cudart library at run time; only the driver's own library loads. cuBLAS is reached through
