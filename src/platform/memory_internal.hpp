@@ -32,7 +32,14 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
+#if __has_include(<linux/mempolicy.h>)
+#include <linux/mempolicy.h>   // MPOL_BIND, MPOL_MF_MOVE
+#else
+#define MPOL_BIND 2       // the kernel's uapi values, stable across versions
+#define MPOL_MF_MOVE 2
+#endif
 #endif
 #include <cerrno>
 #include <cstring>

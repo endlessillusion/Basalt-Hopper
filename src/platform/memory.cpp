@@ -356,6 +356,13 @@ bool pin_budget(uint64_t& limit, std::string& why, const char* luid, uint32_t no
     return found;
 }
 
+bool bind_region_numa(void*, uint64_t, int, std::string& note) {
+    // Windows places a new allocation on a node through VirtualAllocExNuma, at allocation time; a range made
+    // elsewhere has no per-range memory policy to bind, so its pages follow the machine's default placement.
+    note = "the OS has no per-range memory policy here";
+    return false;
+}
+
 #else
 #ifndef MAP_HUGE_2MB
 #define MAP_HUGE_2MB (21 << 26)
@@ -593,6 +600,28 @@ void free_region(void* p, uint64_t bytes) {
 }
 
 bool pin_budget(uint64_t&, std::string&, const char*, uint32_t, bool) { return false; }   // no OS-side budget below the driver's own limit
+
+bool bind_region_numa(void* base, uint64_t bytes, int node, std::string& note) {
+    if (base == nullptr || bytes == 0) {
+        note = "empty range";
+        return false;
+    }
+    if (node < 0) {
+        note = "no node named";
+        return false;
+    }
+    // 1024 bits of mask: more nodes than a machine names; mbind rounds the range to whole pages. The syscall is the
+    // platform layer's for the OS calls glibc does not wrap (shared_memory.cpp's memfd, direct_file.cpp's io_uring).
+    unsigned long mask[1024 / (8 * sizeof(unsigned long))] = {};
+    mask[node / (8 * sizeof(unsigned long))] |= 1ul << (node % (8 * sizeof(unsigned long)));
+    const long rc = ::syscall(SYS_mbind, base, (size_t) bytes, MPOL_BIND, mask, 1024, MPOL_MF_MOVE);
+    if (rc != 0) {
+        note = std::string("mbind: ") + std::strerror(errno);
+        return false;
+    }
+    note.clear();
+    return true;
+}
 #endif
 
 void* alloc_region(uint64_t bytes, RegionBacking& got, std::string& note, const std::string& shared_file,
