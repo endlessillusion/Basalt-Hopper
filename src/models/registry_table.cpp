@@ -30,6 +30,7 @@ const ModelShape kShapes[] = {
     {"GLM-5.3-Flash", "glm5next", "glm5-next", 46, 4096, 288, "", "glm5-next"},
     {"Mistral-5-Nano", "mistral5", "mistral5", 72, 3072, 512, "", nullptr},
     {"Mistral-5-Flash", "mistral5", "mistral5", 92, 5632, 512, "", nullptr},
+    {"Ergo-1.1T-A55B", "ergo", "ergo", 64, 8192, 256, "", nullptr},
 };
 // registry:end
 

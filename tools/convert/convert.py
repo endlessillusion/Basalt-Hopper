@@ -104,6 +104,12 @@ From an ERNIE-5.5-Flash checkpoint (no --sections-from; tools/convert/checkpoint
                      norms / mHC / sinks / routers F32. Attach the bundled DSpark drafter (`model.mtp.*`) afterwards
                      with tools/convert/dspark_ernie55_attach.py --checkpoint DIR --into MODEL.basalt.
 
+From Amazon's Ergo release (no --sections-from; tools/convert/checkpoint_ergo.py)
+  --checkpoint DIR   Amazon's Ergo checkpoint (Amazon-FMR/Ergo: model-NNNNN-of-NNNNN.safetensors, config.json,
+                     tokenizer.json, tokenizer_config.json, generation_config.json): MXFP4 routed experts kept bit
+                     for bit, the trunk (attention, dense MLP, shared expert, router, embedding, head) as stored,
+                     norms / QK norms / residual gates / router bias / expert output norms F32.
+
 From an EXL3 checkpoint (--sections-from with --exl3)
   --exl3 DIR         an ExLlamaV3 EXL3 checkpoint of the model (config.json and the model-NNNNN-of-NNNNN shards). The
                      routed experts keep their trellis words and fp16 scale vectors (tools/convert/exl3_checkpoint.py).
@@ -815,12 +821,15 @@ def main():
         ap.error("--dfly takes --into and --undo-dir, or --nvfp4")
     if a.dense_q6k and not a.nvfp4:
         ap.error("--dense-q6k needs --nvfp4")
-    if a.verify and a.checkpoint and not a.gguf:   # a pack built from Mistral's release: repeat its conversion
+    if a.verify and a.checkpoint and not a.gguf:   # a pack built from a release: repeat its conversion
         if a.out or a.sections_from or a.dspark or a.dflash2:
             ap.error("--verify with --checkpoint takes nothing else but --workers")
-        import verify_mistral5
+        if json.loads(ModelFile(a.verify).read("meta")).get("arch") == "ergo":
+            import verify_ergo as V
+        else:
+            import verify_mistral5 as V
         try:
-            ok = verify_mistral5.verify(a.verify, a.checkpoint, a.workers)
+            ok = V.verify(a.verify, a.checkpoint, a.workers)
         except S.ConvertError as e:
             die(str(e))
         sys.exit(0 if ok else 1)
@@ -915,6 +924,12 @@ def main():
                 ap.error("--drafter and --head go with a qwen35 checkpoint")
             import checkpoint_mistral5 as M5
             M5.build(a, Job, fingerprint, die)
+            return
+        if checkpoint_model_type(Path(a.checkpoint)) == "ergo":
+            if a.drafter or a.head:
+                ap.error("--drafter and --head go with a qwen35 checkpoint")
+            import checkpoint_ergo as E
+            E.build(a, Job, fingerprint, die)
             return
         if checkpoint_model_type(Path(a.checkpoint)) == "ernie5_5_moe":
             if a.drafter or a.head:
