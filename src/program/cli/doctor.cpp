@@ -33,6 +33,20 @@ std::string quote(const std::string& in) {
     return out + "\"";
 }
 
+// The card family a build's capability names, and the cards of it the build runs on, for the refusal lines.
+std::string cc_needs(int build_cc) {
+    if (build_cc == 89) return "an Ada Lovelace GPU";
+    if (build_cc == 90) return "a Hopper GPU";
+    return "a Blackwell GPU";
+}
+
+std::string cc_runs_on(int build_cc) {
+    if (build_cc == 89) return "an RTX 40-series card";
+    if (build_cc == 90) return "an H100, H200 or H800 card";
+    if (build_cc == 121) return "the integrated GPU of a DGX Spark or RTX Spark";
+    return "an RTX 50-series or RTX PRO Blackwell card";
+}
+
 std::string number_or_null(unsigned long long v) { return v ? std::to_string(v) : "null"; }
 
 }  // namespace
@@ -65,18 +79,12 @@ Finding check_gpus(const std::vector<DoctorCard>& cards, bool known, int build_c
                  (c.name.empty() ? std::string("(unnamed)") : c.name) + " (" +
                  (cc_known ? cc_text(c.cc_major, c.cc_minor) : std::string("compute capability unknown")) + ")";
     }
-    if (build_cc == 89 && !usable) {
+    if (!usable) {
         const std::string reason = cards.empty() ? "no GPU is visible (CUDA_VISIBLE_DEVICES may hide them)"
                                                  : "no compatible GPU is visible (found " + found + ")";
-        return {true, reason + ": this build needs an Ada Lovelace GPU of compute capability " + need};
+        return {true, reason + ": this build needs " + cc_needs(build_cc) + " of compute capability " + need +
+                      "; it runs on " + cc_runs_on(build_cc)};
     }
-    if (cards.empty())
-        return {true, "no GPU is visible (CUDA_VISIBLE_DEVICES may hide them): Basalt needs a Blackwell GPU of compute "
-                      "capability " + need};
-    if (!usable)
-        return {true, "no Blackwell GPU of compute capability " + need + " is visible (found " + found +
-                          "): this build runs on " + (build_cc == 121 ? "the integrated GPU of a DGX Spark or RTX Spark"
-                                                                       : "an RTX 50-series or RTX PRO Blackwell card")};
     return {false, found};
 }
 
