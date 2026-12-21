@@ -39,6 +39,8 @@ struct Geometry {
     // MoE
     int n_expert = 0, n_used = 0, n_ff_exp = 0, n_latent = 0, n_moe = 0;
     float routed_scale = 1.f, clamp = 16.f;
+    int router_bias_space = 0;   ///< the router's bias space: 0 the bias ranks s + bias (score), 1 it enters the
+                                 /// logits before the gate function (the release's logit space)
     // MTP
     int mtp_layers = 0, mtp_depth = 0;
     // vision

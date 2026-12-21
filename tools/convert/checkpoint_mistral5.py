@@ -163,12 +163,19 @@ class Geometry:
         moe, gdp, dsa = prm["moe"], prm["gdp"], prm["dsa"]
         if not moe.get("shortcut_moe_pos1") or not moe.get("expert_latent_rms_norm"):
             raise S.ConvertError("params.json: a shortcut latent MoE is expected")
-        if moe.get("renorm_strategy") != "NORMALIZED_SIGMOID" or moe.get("router_bias_space") != "score":
-            raise S.ConvertError("params.json: sigmoid routing with a score-space bias is expected")
+        if moe.get("renorm_strategy") != "NORMALIZED_SIGMOID":
+            raise S.ConvertError("params.json: NORMALIZED_SIGMOID routing is expected")
+        self.router_bias_space = moe.get("router_bias_space", "score")
+        if self.router_bias_space not in ("score", "logit"):
+            raise S.ConvertError(f"params.json: router_bias_space {self.router_bias_space!r} is not score or logit")
         if gdp.get("output_gate") != "mamba2" or gdp["n_qk_heads"] != gdp["n_v_heads"]:
             raise S.ConvertError("params.json: GDP with a mamba2 output gate and n_qk_heads == n_v_heads is expected")
-        if (gdp.get("decay") or {}).get("activation") != "softplus" or (gdp.get("decay") or {}).get("lower_bound"):
-            raise S.ConvertError("params.json: a softplus GDP decay without a lower bound is expected")
+        decay = gdp.get("decay") or {}
+        if decay.get("activation") != "softplus":
+            raise S.ConvertError("params.json: a softplus GDP decay is expected")
+        self.decay_lb = decay.get("lower_bound")
+        if self.decay_lb is not None and not (isinstance(self.decay_lb, (int, float)) and self.decay_lb < 0):
+            raise S.ConvertError("params.json: gdp.decay.lower_bound must be absent or a negative number")
         sharing = dsa.get("sharing")
         if sharing and any(s not in ("off", "full") for s in sharing.split(",")):
             raise S.ConvertError("params.json: dsa.sharing other than off/full")
@@ -221,6 +228,12 @@ class Plan:
 
     def __init__(self, ck: Checkpoint, g: Geometry, vision: bool):
         self.ck, self.g = ck, g
+        # The release's trunk: MXFP8 with its own qscale_weight scales, or BF16 with only the packed MXFP4 routed
+        # experts quantized (params.json's converted flag without a quantization block - the fork's
+        # mistral_bf16_mxfp4_mxfp8_routed_experts path, whose checkpoints ship no qscale_weight).  A BF16 trunk's
+        # projections take the computed scales.
+        prm = ck.params
+        self.trunk_bf16 = bool((prm.get("converted") or {}).get("PackMxfp4RoutedExperts")) and not prm.get("quantization")
         self.items: list[tuple[str, str, list[int], object, str]] = []
         H = g.n_embd
         conv_q, conv_k, conv_v = g.gdp_heads * g.gdp_k, g.gdp_heads * g.gdp_n * g.gdp_k, g.gdp_heads * g.gdp_n * g.gdp_v
@@ -301,7 +314,9 @@ class Plan:
         self.add(name, "F32", [sum(rows), k], lambda: b"".join(_f32(self.ck, s) for s in srcs), "f32")
 
     def mx(self, name, srcs, rows, cols, own=False):
-        """MXFP8 from BF16: the release's qscale_weight when it has one (own=False), else the computed scales."""
+        """MXFP8 from BF16: the release's qscale_weight when it has one (own=False on an MXFP8-trunk release), else
+        the computed scales - which is every projection on a BF16-trunk release, whichever way own was passed."""
+        own = own or self.trunk_bf16
         for s, r in zip(srcs, rows):
             self.ck.need(s, "BF16", [r, cols])
             if not own:
@@ -551,11 +566,14 @@ def model_kv(ck: Checkpoint, g: Geometry, name: str, vision: bool) -> dict:
         A + "expert_weights_scale": C.f32(moe["routed_scale"]),
         A + "expert_layer_count": len(g.moe),
         A + "activation_clamp": C.f32(prm["squared_relu_tanh_clamp_scale"]),
+        A + "router_bias_space": 1 if g.router_bias_space == "logit" else 0,
         A + "nextn_predict_layers": int(g.mtp.get("n_layers", 0)) if g.mtp else 0,
         A + "nextn_depth": int(g.mtp.get("depth", 0)) if g.mtp else 0,
         "general.file_type": MXFP4,
         "general.quantization_version": 2,
     })
+    if g.decay_lb is not None:
+        kv[A + "gdp.decay_lower_bound"] = C.f32(g.decay_lb)
     if vision:
         ve = prm["vision_encoder"]
         kv.update({
