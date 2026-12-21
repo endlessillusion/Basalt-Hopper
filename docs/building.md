@@ -20,6 +20,19 @@ where to get it:
 `CMakePresets.json` needs CMake 3.30 or newer (it picks the host's preset file under `cmake/presets/`); a configure by hand
 needs 3.24.
 
+## Compute capability
+
+`-DCMAKE_CUDA_ARCHITECTURES` names the one capability a build is for: `89` (Ada Lovelace), `90a` (Hopper — the `a`
+suffix is what nvcc needs to emit the wgmma and TMA instructions), `120` (discrete Blackwell) or `121` (the integrated
+Blackwell of an Arm64 SoC). It defaults to `120` on x86-64 and `121` on Arm64. A build's kernels run on a card of its
+own capability only; `basalt doctor` and a refused start name the card and what the build needs. `-DPEER_ADA=ON` and
+`-DPEER_AMPERE=ON` add peer-tier kernels for sm_89 / sm_86 / sm_80 cards beside it.
+
+A Hopper build (`90a`) takes the engine's sm_90 paths natively — TMA, mbarrier, programmatic dependent launch,
+thread-block clusters — and the FP4 and block-scaled FP8 prefill products run their sm_89 fallbacks, which dequantize
+on the fly. The baseline a new architecture's build is measured against is taken the way
+[hopper-baseline](hopper-baseline.md) describes.
+
 ## The server's Python environment
 
 The `python_env` target, part of every build, runs `uv sync --locked --inexact` in the source tree: `.venv` there gets the
