@@ -57,6 +57,10 @@ public:
     uint64_t capacity() const { return capacity_; }
     bool allocation_pinned() const { return allocation_pinned_; }
     bool vmm_capped() const { return vmm_capped_; }
+    /// The NUMA node the span's pages are bound to (the main card's socket), or -1 when it is not bound: the host VMM
+    /// path is allocated on the node, and the ordinary path binds it before the loader faults it in (a refusal
+    /// leaves it -1 and is reported once).
+    int numa_node() const { return numa_node_; }
 private:
     uint8_t* data_ = nullptr;
     uint64_t bytes_ = 0, capacity_ = 0;
@@ -64,6 +68,7 @@ private:
     bool vmm_capped_ = false;
     bool vmm_shared_ = false;
     int vmm_device_ = -1;
+    int numa_node_ = -1;
 };
 
 RamPin pin_ram(const RamAllocation& allocation, const std::vector<uint64_t>& bounds, bool mapped,

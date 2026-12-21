@@ -8,6 +8,9 @@
 //     which does not fit in any TLB, so every block of every expert matvec takes TLB misses.
 //   * NORMAL PAGES - the fallback.  Correct, slower, and it must be REPORTED rather than silently accepted: "the
 //     engine adapts to the machine it is on" is only true if the engine says what it got.
+//
+// The arena is bound to the card's NUMA node before its first page is faulted in, so the pages the copy engine DMA's
+// from are on the closest socket; the note says whether that bind took.
 #pragma once
 
 #include <cstdint>

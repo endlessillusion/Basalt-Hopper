@@ -104,6 +104,16 @@ uint64_t host_granularity() {
     return host_prop(prop, g) ? g : 0;
 }
 
+int host_numa_id() {
+    const Fns& v = fns();
+    int dev = 0, node = -1;
+    CUdevice cu;
+    if (!v.ok || cudaGetDevice(&dev) != cudaSuccess || v.device_get(&cu, dev) != CUDA_SUCCESS ||
+        v.attribute(&node, CU_DEVICE_ATTRIBUTE_HOST_NUMA_ID, cu) != CUDA_SUCCESS)
+        return -1;
+    return node;
+}
+
 bool host_mappable(int dev) {
     const Fns& v = fns();
     CUdevice cu = 0;

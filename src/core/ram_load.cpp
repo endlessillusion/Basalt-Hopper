@@ -370,6 +370,7 @@ constexpr int kMaxTrackedDevices = 16;
 std::mutex g_host_vmm_mu;
 HostVmmTrack g_host_vmm_dev[kMaxTrackedDevices]{};
 HostVmmTrack g_host_vmm_shared{};
+std::atomic<bool> g_numa_bind_warned{false};   // the NUMA bind refusal is reported once, not per span
 
 // The per-device budgets cannot see the other cards' private mappings. Caller holds g_host_vmm_mu.
 uint64_t aggregate_vmm_room(bool shared) {
@@ -425,6 +426,7 @@ RamAllocation& RamAllocation::operator=(RamAllocation&& other) noexcept {
     vmm_capped_ = std::exchange(other.vmm_capped_, false);
     vmm_shared_ = std::exchange(other.vmm_shared_, false);
     vmm_device_ = std::exchange(other.vmm_device_, -1);
+    numa_node_ = std::exchange(other.numa_node_, -1);
     return *this;
 }
 
@@ -626,6 +628,20 @@ bool RamAllocation::allocate(uint64_t bytes, bool pin, bool huge, bool all_devic
     }
     if (!data_) return false;
     bytes_ = bytes;
+    // The ordinary path's pages land wherever the first fault goes; bind the span to the card's NUMA node before the
+    // loader faults it in - mbind sets the range's policy for whoever faults it next and moves what already exists -
+    // so the copy engine DMA's the arena from the closest socket. The host VMM path is allocated on the node already.
+    if (!allocation_pinned_) {
+        const int node = vmm::host_numa_id();
+        if (node >= 0) {
+            std::string why;
+            numa_node_ = platform::bind_region_numa(data_, capacity_, node, why) ? node : -1;
+            if (numa_node_ < 0 && !g_numa_bind_warned.exchange(true, std::memory_order_relaxed))
+                basalt::log::warn("RAM allocation",
+                                  "NUMA bind of a host span to node %d refused (%s); the pages follow the default placement",
+                                  node, why.c_str());
+        }
+    }
     return true;
 }
 
@@ -654,6 +670,7 @@ void RamAllocation::reset() {
     vmm_capped_ = false;
     vmm_shared_ = false;
     vmm_device_ = -1;
+    numa_node_ = -1;
 }
 
 RamPin pin_ram(const RamAllocation& allocation, const std::vector<uint64_t>& bounds, bool mapped,

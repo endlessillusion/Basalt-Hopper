@@ -1,6 +1,7 @@
 // src/core/pinned.cu - the pinned host arena.
 #include "basalt/core/pinned.hpp"
 #include "basalt/core/ram_load.hpp"
+#include "basalt/core/vmm.hpp"
 #include "basalt/platform/file.hpp"
 #include "basalt/platform/memory.hpp"
 
@@ -54,6 +55,19 @@ PinnedArena::PinnedArena(uint64_t bytes, const std::vector<uint64_t>& bounds,
                                           mapping_bytes);
     backing = region_backing == basalt::platform::RegionBacking::LargePages ? PageBacking::LargePages
                                                                              : PageBacking::NormalPages;
+
+    // Bind the arena to the card's NUMA node before the first page is faulted in and before the driver registers it:
+    // a registered range's pages do not move, and the copy engine DMA's the arena from the closest socket.
+    if (base) {
+        const int node = vmm::host_numa_id();
+        if (node >= 0) {
+            std::string why;
+            if (basalt::platform::bind_region_numa(base, bytes, node, why))
+                note += "; bound to NUMA node " + std::to_string(node);
+            else
+                note += "; NUMA bind to node " + std::to_string(node) + " refused (" + why + ")";
+        }
+    }
 
     // Register with CUDA BEFORE any page is touched: cudaHostRegister pins what is resident now, and a region
     // that has already been faulted in page by page is far more expensive to register and may fail outright.
