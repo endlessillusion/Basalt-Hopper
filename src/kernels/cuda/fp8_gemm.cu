@@ -3,6 +3,7 @@
 #include "basalt/log.hpp"
 #include "basalt/kernels/fp8_gemm.hpp"
 #include "basalt/kernels/fp8_tma/fp8_gemm.cuh"
+#include "basalt/kernels/wgmma_gemm.hpp"
 
 #include <cuda.h>
 
@@ -352,6 +353,8 @@ void fp8_a8_gemm_bf16(const Fp8A8Gemm& g, std::uint16_t* y, void* stream) {
     check(g);
 #if BASALT_CUDA_CC >= 120
     gemm(g, LinearBf16Output{reinterpret_cast<__nv_bfloat16*>(y), g.rows}, (cudaStream_t) stream);
+#elif BASALT_CUDA_CC == 90
+    wgmma_fp8_a8_gemm_bf16(g, y, (cudaStream_t) stream);
 #else
     launch_ada_gemm<AdaFp8Mode::BF16>(g, y, (cudaStream_t) stream);
 #endif
@@ -361,6 +364,8 @@ void fp8_a8_gemm_f32(const Fp8A8Gemm& g, float* y, void* stream) {
     check(g);
 #if BASALT_CUDA_CC >= 120
     gemm(g, LinearF32Output{y, g.rows}, (cudaStream_t) stream);
+#elif BASALT_CUDA_CC == 90
+    wgmma_fp8_a8_gemm_f32(g, y, (cudaStream_t) stream);
 #else
     launch_ada_gemm<AdaFp8Mode::F32>(g, y, (cudaStream_t) stream);
 #endif
